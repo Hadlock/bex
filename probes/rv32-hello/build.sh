@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# < 1 || $# > 2 )); then
-    printf 'Usage: %s OUTPUT.elf [hello|runtime|ssh]\n' "$0" >&2
+    printf 'Usage: %s OUTPUT.elf [hello|runtime|ssh|unix-server|unix-client]\n' "$0" >&2
     exit 2
 fi
 
@@ -11,10 +11,17 @@ output=$(realpath -m -- "$1")
 tinygo=$(realpath -- "$(command -v "${TINYGO:-tinygo}")")
 root=$("$tinygo" env TINYGOROOT)
 
+compiler_flags=()
 case "${2:-hello}" in
     hello) target=chanix-rv32; startup=startup_hello; source=main.go ;;
     runtime) target=chanix-rv32-tasks; startup=startup_tasks; source=runtime/main.go ;;
     ssh) target=chanix-rv32-ssh; startup=startup_tasks; source=ssh/main.go ;;
+    unix-server|unix-client)
+        target=chanix-rv32-unix
+        startup=startup_tasks
+        source=./unix
+        compiler_flags=(-tags "chanix_${2//-/_}")
+        ;;
     *)
         printf 'Unknown RV32 profile %s\n' "$2" >&2
         exit 2
@@ -62,6 +69,10 @@ if [[ "$target" == chanix-rv32-ssh ]]; then
     cp --remove-destination -- "$probe"/overlay/chanix-rv32-{ssh.json,stream.S} "$scratch/targets/"
 fi
 
+if [[ "$target" == chanix-rv32-unix ]]; then
+    cp --remove-destination -- "$probe"/overlay/chanix-rv32-unix.{json,S} "$scratch/targets/"
+fi
+
 cd "$probe"
 TINYGOROOT="$scratch" GO111MODULE=off "$tinygo" build \
-    -target "$target" -no-debug -o "$output" "$source"
+    -target "$target" "${compiler_flags[@]}" -no-debug -o "$output" "$source"

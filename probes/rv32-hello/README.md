@@ -75,3 +75,18 @@ to stderr, and exits with status 23. Check empty input and input larger than
 the SSH channel window. For disconnect coverage, send bytes with stdin still
 open, verify their echo, close the SSH connection, and start a new exec
 connection.
+
+## Local Unix streams between processes
+
+```sh
+./probes/rv32-hello/build.sh /tmp/go-unix-server.elf unix-server
+./probes/rv32-hello/build.sh /tmp/go-unix-client.elf unix-client
+```
+
+Register the commands in the private QEMU fixture with their exact ELF sizes.
+Use flash addresses `0x00430000` and `0x00438000`; the corresponding QEMU raw
+loader addresses are `0x80660000` and `0x80668000`. Run `go-unix-server &`
+and then `go-unix-client &`. Both jobs must exit zero after exchanging 16,385
+bytes in each direction and checking EOF after a write half-close. The server
+also checks nonblocking accept, duplicate bind, and rejection of connections
+before listen. These probes use a Linux-style abstract `AF_UNIX` address.
