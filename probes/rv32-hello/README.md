@@ -60,3 +60,18 @@ verifies that it survives an explicit garbage collection.
 The QEMU run reported approximately 6 KiB of live heap and exited with status
 zero. The test covers integer workloads and single-threaded cooperative
 scheduling. Physical hardware, I/O polling, and Bex remain separate checkpoints.
+
+## Binary SSH exec
+
+```sh
+./probes/rv32-hello/build.sh /tmp/go-ssh-echo.elf ssh
+```
+
+On a private ESP32-S31 QEMU fixture, register the probe as `go-ssh-echo` at
+`elf_flash_addr=0x00420000`, with the actual ELF size, and load its raw bytes
+at `0x80650000`. Invoke it through authenticated SSH without allocating a PTY.
+It echoes stdin to stdout byte for byte through EOF, writes five known bytes
+to stderr, and exits with status 23. Check empty input and input larger than
+the SSH channel window. For disconnect coverage, send bytes with stdin still
+open, verify their echo, close the SSH connection, and start a new exec
+connection.

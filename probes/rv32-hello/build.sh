@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# < 1 || $# > 2 )); then
-    printf 'Usage: %s OUTPUT.elf [hello|runtime]\n' "$0" >&2
+    printf 'Usage: %s OUTPUT.elf [hello|runtime|ssh]\n' "$0" >&2
     exit 2
 fi
 
@@ -14,6 +14,7 @@ root=$("$tinygo" env TINYGOROOT)
 case "${2:-hello}" in
     hello) target=chanix-rv32; startup=startup_hello; source=main.go ;;
     runtime) target=chanix-rv32-tasks; startup=startup_tasks; source=runtime/main.go ;;
+    ssh) target=chanix-rv32-ssh; startup=startup_tasks; source=ssh/main.go ;;
     *)
         printf 'Unknown RV32 profile %s\n' "$2" >&2
         exit 2
@@ -32,7 +33,7 @@ cp --remove-destination -- "$probe/overlay/machine.go" "$scratch/src/machine/mac
 sed '1s/$/ \&\& !chanix_rv32_probe/' "$root/src/runtime/stdio.go" > "$scratch/stdio.go"
 mv -T -- "$scratch/stdio.go" "$scratch/src/runtime/stdio.go"
 
-if [[ "$target" == chanix-rv32-tasks ]]; then
+if [[ "$startup" == startup_tasks ]]; then
     cp --remove-destination -- "$probe"/overlay/chanix-rv32-{tasks.json,clock.S} "$scratch/targets/"
     cp --remove-destination -- "$probe/overlay/interrupt.go" "$scratch/src/runtime/interrupt/interrupt_chanix_rv32.go"
     sed '1s/$/ \&\& !chanix_rv32_probe/' "$root/src/runtime/interrupt/interrupt_tinygoriscv.go" > "$scratch/interrupt.go"
@@ -55,6 +56,10 @@ for privileged in (
     assembly = assembly.replace(privileged, "")
 output.write_text(assembly)
 PYTASK
+fi
+
+if [[ "$target" == chanix-rv32-ssh ]]; then
+    cp --remove-destination -- "$probe"/overlay/chanix-rv32-{ssh.json,stream.S} "$scratch/targets/"
 fi
 
 cd "$probe"

@@ -1,0 +1,4 @@
+{
+  "inherits": ["chanix-rv32-tasks"],
+  "extra-files": ["targets/chanix-rv32-stream.S"]
+}
