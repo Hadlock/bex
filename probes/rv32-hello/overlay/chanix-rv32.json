@@ -1,0 +1,17 @@
+{
+  "llvm-target": "riscv32-unknown-none",
+  "cpu": "generic-rv32",
+  "target-abi": "ilp32f",
+  "arch": "rv32imafc",
+  "features": "+32bit,+a,+c,+f,+m,-relax",
+  "goos": "linux",
+  "goarch": "arm",
+  "build-tags": ["tinygo.riscv", "tinygo.riscv32", "baremetal", "chanix_rv32_probe"],
+  "gc": "none",
+  "scheduler": "none",
+  "linker": "ld.lld",
+  "rtlib": "compiler-rt",
+  "linkerscript": "targets/chanix-rv32.ld",
+  "ldflags": ["--gc-sections", "-melf32lriscv"],
+  "extra-files": ["targets/chanix-rv32.S"]
+}
