@@ -1,4 +1,4 @@
-//go:build systema && arm64
+//go:build systema && (arm64 || riscv64)
 
 package main
 

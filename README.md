@@ -11,7 +11,7 @@ go build -o bex .
 go test -race ./...
 ```
 
-For Bluetail ARM64, use the patched Go toolchain built by [system-a](../system-a/userland/go-bluetail). Point `BLUETAIL_GO_ROOT` at its toolchain directory and `BLUETAIL_GO_SEAL` at the matching `build/go-bluetail/seal` executable.
+For Bluetail ARM64 or RV64, use the patched Go toolchain built by [system-a](../system-a/userland/go-bluetail). Point `BLUETAIL_GO_ROOT` at its toolchain directory and `BLUETAIL_GO_SEAL` at the matching `build/go-bluetail/seal` executable.
 
 ```sh
 GOROOT="$BLUETAIL_GO_ROOT" GOTOOLCHAIN=local GOOS=systema GOARCH=arm64 CGO_ENABLED=0 \
@@ -19,11 +19,13 @@ GOROOT="$BLUETAIL_GO_ROOT" GOTOOLCHAIN=local GOOS=systema GOARCH=arm64 CGO_ENABL
 "$BLUETAIL_GO_SEAL" bex.linked bex 128 process,tty
 ```
 
+Set `GOARCH=riscv64` for a Bluetail RV64 build. The Bluetail Go SDK currently supports ARM64 and RV64.
+
 Bex uses CHANIX's native `PTY_CREATE` on Bluetail and `/dev/ptmx` on Linux.
 
 ## Install on Bluetail
 
-On a Bluetail ARM64 system enrolled in the SLOP stable channel:
+On a Bluetail ARM64 or RV64 system enrolled in the SLOP stable channel:
 
 ```sh
 slop update
