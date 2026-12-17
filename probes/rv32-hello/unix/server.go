@@ -2,7 +2,10 @@
 
 package main
 
-import "unsafe"
+import (
+	"time"
+	"unsafe"
+)
 
 func main() {
 	probe := must(call(socket, family, stream|nonblock, 0, 0))
@@ -12,7 +15,14 @@ func main() {
 	if call(accept, probe, 0, 0, 0) != -11 {
 		panic("nonblocking accept did not return EAGAIN")
 	}
+	start := time.Now()
+	if ready, events := waitReady(probe, 15); ready != 0 || events != 0 || time.Since(start) < 15*time.Millisecond {
+		panic("poll returned before the deadline")
+	}
 	must(call(closeSocket, probe, 0, 0, 0))
+	if ready, events := waitReady(probe, 0); ready != 1 || events != pollInvalid {
+		panic("poll did not flag a closed descriptor")
+	}
 	name[len(name)-1] = '2'
 
 	fd := must(call(socket, family, stream, 0, 0))
@@ -34,6 +44,9 @@ func main() {
 		panic("wrong peer address")
 	}
 	must(call(closeSocket, fd, 0, 0, 0))
+	if ready, events := waitReady(connection, 500); ready != 1 || events&(pollInput|pollHangup) == 0 {
+		panic("poll missed incoming data")
+	}
 	checkedRead(connection)
 	checkedWrite(connection)
 	must(call(shutdown, connection, 1, 0, 0))

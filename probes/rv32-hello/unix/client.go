@@ -2,9 +2,19 @@
 
 package main
 
+import "time"
+
 func main() {
 	fd := must(call(socket, family, stream, 0, 0))
-	must(address(fd, connect))
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for {
+		status := address(fd, connect)
+		if status != -111 || !time.Now().Before(deadline) {
+			must(status)
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
 	for index := range payload {
 		payload[index] = byte(index)
 	}

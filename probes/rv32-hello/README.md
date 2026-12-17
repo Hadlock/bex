@@ -90,3 +90,32 @@ and then `go-unix-client &`. Both jobs must exit zero after exchanging 16,385
 bytes in each direction and checking EOF after a write half-close. The server
 also checks nonblocking accept, duplicate bind, and rejection of connections
 before listen. These probes use a Linux-style abstract `AF_UNIX` address.
+
+## Server-only WebSocket framing
+
+```sh
+./probes/rv32-hello/build.sh /tmp/go-websocket.elf websocket
+```
+
+The private build directory uses the repository's locked Gorilla WebSocket
+dependency and selects its server files. The probe exercises Gorilla's actual
+HTTP upgrade, reads a masked binary frame, and writes the reply using an
+in-memory connection. SSH supplies encryption for Bex's local transport.
+The probe covers WebSocket framing and leaves the Bex listener and shell
+integration open.
+
+For a private QEMU fixture, register `go-websocket` at flash address
+`0x00060000` and load the raw ELF at `0x80290000`. Run `go-websocket &`
+and check for `RV32_WEBSOCKET_SERVER_OK` followed by exit status zero.
+
+## PTY master and slave
+
+```sh
+./probes/rv32-hello/build.sh /tmp/go-pty.elf pty
+```
+
+Register `go-pty` in a private QEMU fixture at flash address `0x00400000`
+and load its ELF at `0x80630000`. Run `go-pty &` and check for
+`RV32_PTY_OK` and exit status zero. The probe checks a bounded PTY pair,
+canonical input and echo, LF-to-CRLF translation, a window-size change
+visible on both ends, and buffered output followed by EOF on slave close.

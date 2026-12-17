@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# < 1 || $# > 2 )); then
-    printf 'Usage: %s OUTPUT.elf [hello|runtime|ssh|unix-server|unix-client]\n' "$0" >&2
+    printf 'Usage: %s OUTPUT.elf [hello|runtime|ssh|unix-server|unix-client|websocket|pty]\n' "$0" >&2
     exit 2
 fi
 
@@ -11,11 +11,14 @@ output=$(realpath -m -- "$1")
 tinygo=$(realpath -- "$(command -v "${TINYGO:-tinygo}")")
 root=$("$tinygo" env TINYGOROOT)
 
+profile=${2:-hello}
 compiler_flags=()
-case "${2:-hello}" in
+case "$profile" in
     hello) target=chanix-rv32; startup=startup_hello; source=main.go ;;
     runtime) target=chanix-rv32-tasks; startup=startup_tasks; source=runtime/main.go ;;
     ssh) target=chanix-rv32-ssh; startup=startup_tasks; source=ssh/main.go ;;
+    websocket) target=chanix-rv32-tasks; startup=startup_tasks; source=websocket/main.go ;;
+    pty) target=chanix-rv32-unix; startup=startup_tasks; source=pty/main.go ;;
     unix-server|unix-client)
         target=chanix-rv32-unix
         startup=startup_tasks
@@ -73,6 +76,23 @@ if [[ "$target" == chanix-rv32-unix ]]; then
     cp --remove-destination -- "$probe"/overlay/chanix-rv32-unix.{json,S} "$scratch/targets/"
 fi
 
+module_mode=off
 cd "$probe"
-TINYGOROOT="$scratch" GO111MODULE=off "$tinygo" build \
+if [[ "$profile" == websocket ]]; then
+    # Use the locked Gorilla sources and include only the server package files.
+    dependency=$(go list -mod=readonly -f '{{.Dir}}' github.com/gorilla/websocket)
+    mkdir -p "$scratch/websocket" "$scratch/probe"
+    for file in compression conn doc join json mask mask_safe prepared server util; do
+        cp -- "$dependency/$file.go" "$scratch/websocket/"
+    done
+    cp -- "$dependency/go.mod" "$dependency/LICENSE" "$scratch/websocket/"
+    cp -- "$source" "$scratch/probe/main.go"
+    cd "$scratch/probe"
+    GO111MODULE=on go mod init rex-elf-probe
+    GO111MODULE=on go mod edit -require=github.com/gorilla/websocket@v1.5.3 \
+        -replace=github.com/gorilla/websocket=../websocket
+    module_mode=on
+    source=.
+fi
+TINYGOROOT="$scratch" GO111MODULE="$module_mode" "$tinygo" build \
     -target "$target" "${compiler_flags[@]}" -no-debug -o "$output" "$source"

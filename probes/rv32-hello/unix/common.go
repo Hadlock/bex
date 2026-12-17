@@ -8,6 +8,7 @@ import "unsafe"
 func call(number uint32, a0, a1, a2, a3 uintptr) int32
 
 const (
+	poll        = 0x0a8
 	socket      = 0x0b0
 	bind        = 0x0b2
 	listen      = 0x0b3
@@ -25,6 +26,26 @@ const (
 var name = [...]byte{1, 0, 0, 'b', 'e', 'x', '.', 'r', 'v', '3', '2'}
 var payload [16385]byte
 var one [1]byte
+
+const (
+	pollInput   = 1
+	pollHangup  = 16
+	pollInvalid = 32
+)
+
+type pollFD struct {
+	fd       int32
+	events   uint16
+	observed uint16
+}
+
+var pollItem pollFD
+
+func waitReady(fd uintptr, timeout uintptr) (uintptr, uint16) {
+	pollItem = pollFD{fd: int32(fd), events: pollInput}
+	ready := must(call(poll, uintptr(unsafe.Pointer(&pollItem)), 1, timeout, 0))
+	return ready, pollItem.observed
+}
 
 func must(value int32) uintptr {
 	if value < 0 {
