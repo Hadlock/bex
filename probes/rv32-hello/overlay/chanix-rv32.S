@@ -5,6 +5,7 @@ _start:
     .option norelax
     la gp, __global_pointer$
     .option pop
+    mv a0, sp
     tail chanix_go_start
 
 .section .text.chanix_write,"ax",@progbits

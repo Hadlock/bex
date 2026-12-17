@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if (( $# != 1 )); then
-    printf 'Usage: %s OUTPUT.elf\n' "$0" >&2
+if (( $# < 1 || $# > 2 )); then
+    printf 'Usage: %s OUTPUT.elf [hello|runtime]\n' "$0" >&2
     exit 2
 fi
 
@@ -11,17 +11,52 @@ output=$(realpath -m -- "$1")
 tinygo=$(realpath -- "$(command -v "${TINYGO:-tinygo}")")
 root=$("$tinygo" env TINYGOROOT)
 
+case "${2:-hello}" in
+    hello) target=chanix-rv32; startup=startup_hello; source=main.go ;;
+    runtime) target=chanix-rv32-tasks; startup=startup_tasks; source=runtime/main.go ;;
+    *)
+        printf 'Unknown RV32 profile %s\n' "$2" >&2
+        exit 2
+        ;;
+esac
+
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/bex-tinygo-rv32.XXXXXX")
 trap 'python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$scratch"' EXIT
 cp -as -- "$root/." "$scratch/"
 cp --remove-destination -- "$probe"/overlay/chanix-rv32.{json,ld,S} "$scratch/targets/"
 cp --remove-destination -- "$probe/overlay/runtime.go" "$scratch/src/runtime/runtime_chanix_rv32.go"
+cp --remove-destination -- "$probe/overlay/$startup.go" "$scratch/src/runtime/runtime_chanix_rv32_startup.go"
 cp --remove-destination -- "$probe/overlay/machine.go" "$scratch/src/machine/machine_chanix_rv32.go"
 
 # Replace the symlink with a private copy so the installed runtime is untouched.
 sed '1s/$/ \&\& !chanix_rv32_probe/' "$root/src/runtime/stdio.go" > "$scratch/stdio.go"
 mv -T -- "$scratch/stdio.go" "$scratch/src/runtime/stdio.go"
 
+if [[ "$target" == chanix-rv32-tasks ]]; then
+    cp --remove-destination -- "$probe"/overlay/chanix-rv32-{tasks.json,clock.S} "$scratch/targets/"
+    cp --remove-destination -- "$probe/overlay/interrupt.go" "$scratch/src/runtime/interrupt/interrupt_chanix_rv32.go"
+    sed '1s/$/ \&\& !chanix_rv32_probe/' "$root/src/runtime/interrupt/interrupt_tinygoriscv.go" > "$scratch/interrupt.go"
+    mv -T -- "$scratch/interrupt.go" "$scratch/src/runtime/interrupt/interrupt_tinygoriscv.go"
+
+    # TinyGo's bare-metal switch masks machine interrupts. The CHANIX
+    # scheduler probe runs on one userspace thread and cannot touch mstatus.
+    python3 - "$root/src/internal/task/task_stack_tinygoriscv.S" "$scratch/targets/chanix-rv32-task.S" <<'PYTASK'
+import pathlib
+import sys
+
+source, output = map(pathlib.Path, sys.argv[1:])
+assembly = source.read_text()
+for privileged in (
+    "    csrrci t0, mstatus, 8\n",
+    "    andi t0, t0, 8\n    beqz t0, 2f\n    csrsi mstatus, 8\n2:\n",
+):
+    if assembly.count(privileged) != 1:
+        raise SystemExit("TinyGo RV32 task switch differs from the supported version")
+    assembly = assembly.replace(privileged, "")
+output.write_text(assembly)
+PYTASK
+fi
+
 cd "$probe"
 TINYGOROOT="$scratch" GO111MODULE=off "$tinygo" build \
-    -target chanix-rv32 -no-debug -o "$output" main.go
+    -target "$target" -no-debug -o "$output" "$source"

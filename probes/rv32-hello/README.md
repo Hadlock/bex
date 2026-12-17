@@ -39,6 +39,24 @@ hello from Go on CHANIX RV32
 [done] pid=13 (go-hello) exit=0
 ```
 
-The PID varies. The probe uses `gc=none` and `scheduler=none`. Physical board
-execution, allocation, goroutines, timers, and I/O polling are later
-checkpoints.
+The PID varies. The hello-world profile uses `gc=none` and `scheduler=none`.
+
+## Heap, goroutines, and timer
+
+```sh
+./probes/rv32-hello/build.sh /tmp/go-runtime.elf runtime
+```
+
+This profile reserves a 128 KiB heap, enables TinyGo's conservative collector,
+and runs cooperative goroutines on one CHANIX thread. The scheduler uses
+CHANIX `CLOCK_GETTIME` and `NANOSLEEP`. Its task switch stays in user mode.
+
+For the QEMU fixture, add a second command named `go-runtime`, with
+`elf_flash_addr` set to `0x00410000` and `elf_bytes` set to the ELF's byte
+count. Load the raw ELF at `0x80640000`. Run `go-runtime &` at the guest shell.
+It checks a heap buffer delivered over a channel after a 25 ms sleep and
+verifies that it survives an explicit garbage collection.
+
+The QEMU run reported approximately 6 KiB of live heap and exited with status
+zero. The test covers integer workloads and single-threaded cooperative
+scheduling. Physical hardware, I/O polling, and Bex remain separate checkpoints.
