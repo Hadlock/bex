@@ -1,4 +1,4 @@
-//go:build linux && !systema
+//go:build linux && !systema && !bex_rv32
 
 package main
 

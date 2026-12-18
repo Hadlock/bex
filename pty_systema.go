@@ -1,4 +1,4 @@
-//go:build systema && (arm64 || riscv64)
+//go:build systema && (arm64 || riscv64) && !bex_rv32
 
 package main
 

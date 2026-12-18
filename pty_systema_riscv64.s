@@ -1,4 +1,4 @@
-//go:build systema && riscv64
+//go:build systema && riscv64 && !bex_rv32
 
 #include "textflag.h"
 

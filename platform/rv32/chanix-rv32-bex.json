@@ -1,0 +1,14 @@
+{
+  "inherits": ["chanix-rv32"],
+  "gc": "conservative",
+  "scheduler": "tasks",
+  "default-stack-size": 32768,
+  "libc": "picolibc",
+  "ldflags": ["--defsym=__chanix_heap_bytes=786432"],
+  "extra-files": [
+    "targets/chanix-rv32-clock.S",
+    "targets/chanix-rv32-task.S",
+    "src/runtime/asm_riscv.S",
+    "targets/bex-chanix-call.S"
+  ]
+}

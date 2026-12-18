@@ -1,9 +1,12 @@
+//go:build !bex_rv32
+
 package main
 
 import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -14,10 +17,6 @@ func ioctl(fd uintptr, operation uintptr, value unsafe.Pointer) error {
 		return errno
 	}
 	return nil
-}
-
-type terminalSize struct {
-	Rows, Columns, Width, Height uint16
 }
 
 func resizePTY(master *os.File, size terminalSize) error {
@@ -44,4 +43,48 @@ func startPTY(command *exec.Cmd) (*os.File, error) {
 		return nil, err
 	}
 	return master, nil
+}
+
+const historyLimit = 1 << 20
+const terminalReadSize = 16 << 10
+
+type hostTerminal struct {
+	*os.File
+	command *exec.Cmd
+}
+
+func launchTerminal(options launchOptions) (terminalEndpoint, error) {
+	command := newCommand(options)
+	master, err := startPTY(command)
+	if err != nil {
+		return nil, err
+	}
+	return &hostTerminal{File: master, command: command}, nil
+}
+
+func (p *hostTerminal) resize(size terminalSize) error { return resizePTY(p.File, size) }
+func (p *hostTerminal) wait()                          { _ = p.command.Wait() }
+func (p *hostTerminal) kill()                          { _ = p.command.Process.Kill() }
+
+func newCommand(options launchOptions) *exec.Cmd {
+	argv := options.Command
+	if len(argv) == 0 {
+		shell := os.Getenv("SHELL")
+		if shell == "" {
+			shell = "/bin/sh"
+		}
+		argv = []string{shell, "-i"}
+	}
+	command := exec.Command(argv[0], argv[1:]...)
+	command.Dir = options.Cwd
+	if command.Dir == "" {
+		command.Dir, _ = os.UserHomeDir()
+	}
+	command.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
+	for name, value := range options.Env {
+		if name != "" && !strings.Contains(name, "=") {
+			command.Env = append(command.Env, name+"="+value)
+		}
+	}
+	return command
 }

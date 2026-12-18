@@ -1,15 +1,13 @@
 package main
 
 import (
-	"crypto/rand"
 	_ "embed"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -22,12 +20,20 @@ import (
 //go:embed blank.snp
 var blankSnapshot []byte
 
-const historyLimit = 1 << 20
+type terminalSize struct {
+	Rows, Columns, Width, Height uint16
+}
+
+type terminalEndpoint interface {
+	io.ReadWriteCloser
+	resize(terminalSize) error
+	wait()
+	kill()
+}
 
 type terminal struct {
 	mu        sync.Mutex
-	master    *os.File
-	command   *exec.Cmd
+	master    terminalEndpoint
 	history   []byte
 	offset    uint64
 	changed   chan struct{}
@@ -40,12 +46,11 @@ type terminal struct {
 }
 
 func newTerminal(options launchOptions) (*terminal, error) {
-	command := newCommand(options)
-	master, err := startPTY(command)
+	master, err := launchTerminal(options)
 	if err != nil {
 		return nil, err
 	}
-	t := &terminal{master: master, command: command,
+	t := &terminal{master: master,
 		changed: make(chan struct{}), done: make(chan struct{}), input: make(chan string, 64),
 		size: terminalSize{Rows: 24, Columns: 80, Width: 640, Height: 384}}
 	go t.readPTY()
@@ -59,13 +64,13 @@ func (t *terminal) notify() {
 }
 
 func (t *terminal) close() {
-	_ = t.command.Process.Kill()
+	t.master.kill()
 	_ = t.master.Close()
 }
 
 func (t *terminal) readPTY() {
 	defer t.master.Close()
-	buf := make([]byte, 16<<10)
+	buf := make([]byte, terminalReadSize)
 	for {
 		n, err := t.master.Read(buf)
 		if n > 0 {
@@ -82,7 +87,7 @@ func (t *terminal) readPTY() {
 			break
 		}
 	}
-	_ = t.command.Wait()
+	t.master.wait()
 	t.mu.Lock()
 	t.exited = true
 	close(t.done)
@@ -94,7 +99,7 @@ func (t *terminal) writePTY() {
 	for {
 		select {
 		case input := <-t.input:
-			if _, err := t.master.WriteString(input); err != nil {
+			if _, err := io.WriteString(t.master, input); err != nil {
 				return
 			}
 		case <-t.done:
@@ -138,7 +143,7 @@ func (t *terminal) call(method string, raw json.RawMessage) (object, object) {
 		size := terminalSize{Rows: args.Rows, Columns: args.Columns,
 			Width:  uint16(min(uint32(args.Columns)*uint32(args.CellWidth), 65535)),
 			Height: uint16(min(uint32(args.Rows)*uint32(args.CellHeight), 65535))}
-		if err := resizePTY(t.master, size); err != nil {
+		if err := t.master.resize(size); err != nil {
 			return nil, failure(409, "conflict", err.Error())
 		}
 		t.mu.Lock()
@@ -225,10 +230,10 @@ func (s *server) issueTicket(c *client, sess *session, p *pane, nonce uint64) (o
 		return nil, failure(429, "busy", "data ticket limit reached")
 	}
 	var key [16]byte
-	rand.Read(key[:])
+	secureRandom(key[:])
 	if nonce == 0 {
 		var bytes [8]byte
-		rand.Read(bytes[:])
+		secureRandom(bytes[:])
 		nonce = binary.LittleEndian.Uint64(bytes[:]) | 1
 	}
 	s.tickets[key] = ticket{sess, p, c, now.Add(time.Minute), nonce}
@@ -275,7 +280,7 @@ func (s *server) data(w http.ResponseWriter, r *http.Request) {
 	}
 	var welcome [32]byte
 	welcome[0] = 0x81
-	rand.Read(welcome[1:17])
+	secureRandom(welcome[1:17])
 	binary.LittleEndian.PutUint64(welcome[24:], tkt.nonce)
 	if send(welcome[:]) != nil || send(blankSnapshot) != nil {
 		return

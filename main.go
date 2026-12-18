@@ -1,7 +1,9 @@
+//go:build !bex_rv32
+
 package main
 
 import (
-	"encoding/json"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,10 +18,6 @@ import (
 	"syscall"
 	"time"
 )
-
-const version = "0.3.0-bex"
-const minAPIRevision = 19
-const apiRevision = 23
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -221,19 +219,8 @@ func serve(socket string) error {
 	return err
 }
 
-func httpMux(s *server) *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/control", s.control)
-	mux.HandleFunc("GET /api/data", s.data)
-	mux.HandleFunc("GET /bex/status", func(w http.ResponseWriter, _ *http.Request) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(s.status())
-	})
-	return mux
-}
-
 func versionInfo() object {
 	return object{"rex_version": version, "platform": runtime.GOOS + "_" + runtime.GOARCH, "api_revision": apiRevision}
 }
+
+func secureRandom(data []byte) { _, _ = rand.Read(data) }

@@ -1,14 +1,12 @@
 package main
 
 import (
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -68,7 +66,7 @@ func newServer(socket string) *server {
 
 func uuid() string {
 	var raw [16]byte
-	rand.Read(raw[:])
+	secureRandom(raw[:])
 	raw[6] = raw[6]&0x0f | 0x40
 	raw[8] = raw[8]&0x3f | 0x80
 	text := hex.EncodeToString(raw[:])
@@ -138,7 +136,7 @@ func (s *server) control(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = conn.SetReadDeadline(time.Time{})
 	var entropy [16]byte
-	rand.Read(entropy[:])
+	secureRandom(entropy[:])
 	token := base64.RawURLEncoding.EncodeToString(entropy[:])
 	out := make(chan object, 128)
 
@@ -596,29 +594,6 @@ func (s *server) call(c *client, method string, payload json.RawMessage) (object
 		method = args.Method
 	}
 	return p.terminal.call(method, args.Args)
-}
-
-func newCommand(options launchOptions) *exec.Cmd {
-	argv := options.Command
-	if len(argv) == 0 {
-		shell := os.Getenv("SHELL")
-		if shell == "" {
-			shell = "/bin/sh"
-		}
-		argv = []string{shell, "-i"}
-	}
-	command := exec.Command(argv[0], argv[1:]...)
-	command.Dir = options.Cwd
-	if command.Dir == "" {
-		command.Dir, _ = os.UserHomeDir()
-	}
-	command.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
-	for name, value := range options.Env {
-		if name != "" && !strings.Contains(name, "=") {
-			command.Env = append(command.Env, name+"="+value)
-		}
-	}
-	return command
 }
 
 func terminalAPI() object {

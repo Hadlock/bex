@@ -119,3 +119,34 @@ and load its ELF at `0x80630000`. Run `go-pty &` and check for
 `RV32_PTY_OK` and exit status zero. The probe checks a bounded PTY pair,
 canonical input and echo, LF-to-CRLF translation, a window-size change
 visible on both ends, and buffered output followed by EOF on slave close.
+
+## Native Bex server and shell
+
+Build the two RV32 ELF packages with TinyGo and its supported Go toolchain:
+
+```sh
+probes/rv32-hello/build.sh bex.elf bex
+probes/rv32-hello/build.sh sh.elf sh
+llvm-strip --strip-all bex.elf sh.elf
+```
+
+Use a CHANIX ESP32-S31 kernel with PTY process spawning, RAM package loading
+and SSH stream-local forwarding. The UART shell accepts
+`rex-key deploy <hex-ed25519-public-key>` for deployment and
+`rex-key rex <hex-ed25519-public-key>` for the client. Both commands take
+the 32 raw public-key bytes as 64 hex digits. Load each ELF over the
+authenticated deploy connection with:
+
+```sh
+ssh -i "$deploy_identity" root@"$board" \
+  "ram-package-load bex $(wc -c < bex.elf) $(sha256sum bex.elf | cut -d' ' -f1)" < bex.elf
+ssh -i "$deploy_identity" root@"$board" \
+  "ram-package-load sh $(wc -c < sh.elf) $(sha256sum sh.elf | cut -d' ' -f1)" < sh.elf
+```
+
+Run `bex server run &` from UART and use
+`ssh://root@BOARD_IP/home/root/.bex/server.sock` in Rex. After deployment,
+`rex-key deploy clear` removes the deploy credential. The Rex key can open
+the Bex socket. The app, shell and authorized keys live in RAM until reboot.
+The RV32 shell provides a small set of builtins and launches the board's
+packaged ELF commands.
