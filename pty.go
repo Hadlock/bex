@@ -46,6 +46,7 @@ func startPTY(command *exec.Cmd) (*os.File, error) {
 }
 
 const historyLimit = 1 << 20
+const maxMessageBytes = 1 << 20
 const terminalReadSize = 16 << 10
 
 type hostTerminal struct {

@@ -2,9 +2,9 @@
   "inherits": ["chanix-rv32"],
   "gc": "conservative",
   "scheduler": "tasks",
-  "default-stack-size": 32768,
+  "default-stack-size": 24576,
   "libc": "picolibc",
-  "ldflags": ["--defsym=__chanix_heap_bytes=786432"],
+  "ldflags": ["--defsym=__chanix_heap_bytes=1179648"],
   "extra-files": [
     "targets/chanix-rv32-clock.S",
     "targets/chanix-rv32-task.S",

@@ -107,7 +107,7 @@ func upgrade(w http.ResponseWriter, r *http.Request, protocol string) (*websocke
 			}
 			conn, err := u.Upgrade(w, r, nil)
 			if err == nil {
-				conn.SetReadLimit(1 << 20)
+				conn.SetReadLimit(maxMessageBytes)
 			}
 			return conn, err
 		}
@@ -191,7 +191,7 @@ func (s *server) control(w http.ResponseWriter, r *http.Request) {
 	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if err := conn.WriteJSON(object{
 		"type": "welcome", "protocol": controlProtocol, "api_revision": min(hello.Max, apiRevision),
-		"api_server_revision": apiRevision, "limits": object{"max_message_bytes": 1 << 20},
+		"api_server_revision": apiRevision, "limits": object{"max_message_bytes": maxMessageBytes},
 		"client": object{"id": c.id, "reconnect_token": token, "resumed": resumed},
 	}); err != nil {
 		return

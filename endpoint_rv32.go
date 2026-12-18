@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 )
@@ -236,6 +237,7 @@ func (p *rvTerminal) resize(size terminalSize) error {
 }
 
 func (p *rvTerminal) wait() {
+	defer func() { <-rvTerminalSlots }()
 	for {
 		result := chanixCall(rvWait, p.pid, 0, 0, 1, 0, 0)
 		if result != 0 {
@@ -255,7 +257,21 @@ func rvString(s string) rvExecString {
 	return rvExecString{uint64(uintptr(unsafe.Pointer(unsafe.StringData(s)))), uint64(len(s))}
 }
 
-func launchTerminal(options launchOptions) (terminalEndpoint, error) {
+const rvMaxTerminals = 3
+
+var rvTerminalSlots = make(chan struct{}, rvMaxTerminals)
+
+func launchTerminal(options launchOptions) (terminal terminalEndpoint, err error) {
+	select {
+	case rvTerminalSlots <- struct{}{}:
+	default:
+		return nil, fmt.Errorf("RV32 supports %d live terminal shells: %w", rvMaxTerminals, syscall.EMFILE)
+	}
+	defer func() {
+		if terminal == nil {
+			<-rvTerminalSlots
+		}
+	}()
 	argv := options.Command
 	if len(argv) == 0 {
 		argv = []string{"/bin/sh", "-i"}
@@ -312,6 +328,7 @@ func launchTerminal(options launchOptions) (terminalEndpoint, error) {
 
 const historyLimit = 32 << 10
 const terminalReadSize = 4 << 10
+const maxMessageBytes = 32 << 10
 
 func secureRandom(data []byte) {
 	for len(data) != 0 {

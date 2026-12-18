@@ -87,7 +87,7 @@ fi
 if [[ "$target" == chanix-rv32-bex ]]; then
     cp -- "$app/bex-chanix-call.S" "$scratch/targets/"
     if [[ "$profile" == sh ]]; then
-        sed 's/__chanix_heap_bytes=786432/__chanix_heap_bytes=65536/; s/32768/4096/' \
+        sed 's/__chanix_heap_bytes=1179648/__chanix_heap_bytes=65536/; s/24576/4096/' \
             "$app/chanix-rv32-bex.json" > "$scratch/targets/chanix-rv32-bex.json"
     else
         cp -- "$app/chanix-rv32-bex.json" "$scratch/targets/"

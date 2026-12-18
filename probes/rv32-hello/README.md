@@ -149,4 +149,6 @@ Run `bex server run &` from UART and use
 `rex-key deploy clear` removes the deploy credential. The Rex key can open
 the Bex socket. The app, shell and authorized keys live in RAM until reboot.
 The RV32 shell provides a small set of builtins and launches the board's
-packaged ELF commands.
+packaged ELF commands. This build supports three live terminal shells over
+one SSH connection. A request beyond that limit returns a capacity error
+until a shell exits or closes.
